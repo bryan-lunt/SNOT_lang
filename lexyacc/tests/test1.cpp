@@ -15,6 +15,15 @@ int main(){
     DictList my_dictlist = parse_dictlist(testin);
 
 
+    const DictList& values = my_dictlist;
+    DictList::const_iterator it = values.cbegin();
+    if (it != values.begin() || values.end() != values.cend()) return 1;
+    if (it.get_path() != "$[\"tfs\"][\"A\"][0]" || (*it++).v() != 1.1) return 1;
+    if ((*it).v() != 1.2) return 1;
+    unsigned int count = 1;
+    for (; it != values.end(); ++it) ++count;
+    if (count != 12) return 1;
+
         std::vector<double> thevals(0);
 
 

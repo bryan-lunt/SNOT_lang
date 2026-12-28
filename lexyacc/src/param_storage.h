@@ -185,7 +185,9 @@ class DictList {
         inline ~DictList(){
         }
 
-        class iterator;
+        template <class Node> class basic_iterator;
+        typedef basic_iterator<DictList> iterator;
+        typedef basic_iterator<const DictList> const_iterator;
 
         inline dictlist_primitive_t v() const {
             if(this->my_type != primitive){throw std::runtime_error("Asked value of non primitive");}
@@ -388,7 +390,8 @@ class DictList {
             return ret_list;
         }
 
-class iterator : public std::forward_iterator_tag {
+template <class Node>
+class basic_iterator : public std::forward_iterator_tag {
     protected:
         /*This iterator will need some kind of stack for state storage.
         The things it iterates over each provide iterators, so maybe the natural thing is to have a stack of iterators?
@@ -400,36 +403,36 @@ class iterator : public std::forward_iterator_tag {
         Blah. That's just reasoning to avoid learning more STL, it will create a lot of memory derefrences.
         Yes, this library won't be used in really slow parts of the code, but still...
         */
-        DictList* my_dictlist;
-        std::stack< std::pair<DictList*, int> > my_stack;
+        Node* my_dictlist;
+        std::stack< std::pair<Node*, int> > my_stack;
         //std::vector<std::vector<DictList>::iterator> position_stack;
 
     public:
-        inline iterator(DictList *initial_dictlist, int position) : my_dictlist(initial_dictlist), my_stack(){
+        inline basic_iterator(Node *initial_dictlist, int position) : my_dictlist(initial_dictlist), my_stack(){
             my_stack.push(std::make_pair(initial_dictlist,position));
         }
 
     public:
 
-        inline iterator(const DictList::iterator &other) : my_dictlist(other.my_dictlist), my_stack(other.my_stack) {
+        inline basic_iterator(const basic_iterator &other) : my_dictlist(other.my_dictlist), my_stack(other.my_stack) {
             //pass
         }
 
-        inline DictList::iterator& operator=(const DictList::iterator &other){
+        inline basic_iterator& operator=(const basic_iterator &other){
             my_dictlist = other.my_dictlist;
             my_stack = other.my_stack;
             return *this;
         }
 
-        inline bool operator==(const DictList::iterator &other) const{
+        inline bool operator==(const basic_iterator &other) const{
             return (my_dictlist == other.my_dictlist && my_stack == other.my_stack);
         }
 
-        inline bool operator!=(const DictList::iterator &other) const{
+        inline bool operator!=(const basic_iterator &other) const{
             return !(my_dictlist == other.my_dictlist && my_stack == other.my_stack);
         }
 
-        inline DictList::iterator& operator++(){
+        inline basic_iterator& operator++(){
             //TODO: The meat of the traversal algorithm
             if(my_stack.size() < 1){ //off the end.
                 //std::cerr << "off end." << std::endl;
@@ -466,7 +469,7 @@ class iterator : public std::forward_iterator_tag {
 
                 //We're looking at the next subobject of the thing on top of the stack.
                 //If it is another compound object, we need to descend into it( put it on top of the stack. )
-                DictList *current_pointed_element = &(my_stack.top().first->at(my_stack.top().second));
+                Node *current_pointed_element = &(my_stack.top().first->list_storage.at(my_stack.top().second));
                 DictListType check_type = current_pointed_element->my_type;
 
                 //some compound type, gets pushed to the stack, equivalent to recursion
@@ -494,16 +497,16 @@ class iterator : public std::forward_iterator_tag {
             return *this;
         }
 
-        inline DictList::iterator operator++(int unused){
-            DictList::iterator tmp(*this);
+        inline basic_iterator operator++(int unused){
+            basic_iterator tmp(*this);
             this->operator++();
             return tmp;
         }
 
-        inline DictList& operator*(){
+        inline Node& operator*() const{
 
             //Actually, the increment should handle this.
-            DictList& current_pointed_element = my_stack.top().first->at(my_stack.top().second);
+            Node& current_pointed_element = my_stack.top().first->list_storage.at(my_stack.top().second);
 
             if(primitive == current_pointed_element.my_type){
                 return current_pointed_element;//TODO: need to check that this actually returns a reference, rather than creating a new one with copy construction.
@@ -519,7 +522,7 @@ class iterator : public std::forward_iterator_tag {
         /**
         * Return the JSONPath to the current position of this iterator.
         */
-        inline std::string get_path(){
+        inline std::string get_path() const{
             std::string path_str = "";
             if(my_stack.size() <= 0){
                 return std::string("$");
@@ -529,11 +532,11 @@ class iterator : public std::forward_iterator_tag {
             //I'd be tempted to change the stack storage to a vector,
             //but looking inside the stack probably doesn't happen often.
 
-            std::stack< std::pair<DictList*, int> > tmp_stack(my_stack);
+            std::stack< std::pair<Node*, int> > tmp_stack(my_stack);
 
             while(tmp_stack.size() != 0){
 
-                DictList *top_container = tmp_stack.top().first;
+                Node *top_container = tmp_stack.top().first;
                 int top_index = tmp_stack.top().second;
                 tmp_stack.pop();
 
@@ -571,6 +574,19 @@ class iterator : public std::forward_iterator_tag {
         ++ret_iter;
         return ret_iter;
     }
+
+    inline const_iterator begin() const {
+        const_iterator it(this,-1);
+        return ++it;
+    }
+
+    inline const_iterator end() const {
+        const_iterator it(this,this->size());
+        return ++it;
+    }
+
+    inline const_iterator cbegin() const { return begin(); }
+    inline const_iterator cend() const { return end(); }
 
     /*
     Unfortunately, it looks like we can't have typecasting and have nice subscripting at the same time.
